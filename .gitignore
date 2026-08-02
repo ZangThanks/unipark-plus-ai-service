@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Env
+.env
+
+# Model weights
+models/*.pt
+models/*.onnx
+models/*.pth
+
+# Ultralytics runtime output
+runs/
+
+# Test / cache
+.pytest_cache/
+.coverage
