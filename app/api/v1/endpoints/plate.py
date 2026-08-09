@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from app.api.v1.deps import get_recognition_service
 from app.schemas.plate import DetectionInfo, PlateRecognitionResponse
+from app.services.detector import DetectorUnavailableError
 from app.services.recognition_service import PlateRecognitionService
 
 router = APIRouter()
@@ -18,6 +19,8 @@ async def recognize_plate(
         result = service.recognize(raw_bytes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DetectorUnavailableError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     detection_info = (
         DetectionInfo(bbox=result.detection.bbox, confidence=result.detection.confidence)

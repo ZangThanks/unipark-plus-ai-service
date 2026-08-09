@@ -14,5 +14,6 @@ paddleocr>=3.0.0
 
 huggingface_hub>=0.26.5
 
-pytest==8.3.4
+# httpx: dùng cho test client, và để gọi Roboflow Hosted Inference API (DETECTOR_BACKEND=roboflow)
 httpx==0.28.1
+pytest==8.3.4

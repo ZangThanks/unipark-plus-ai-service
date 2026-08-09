@@ -1,7 +1,7 @@
 import time
 from dataclasses import dataclass
 
-from app.services.detector import Detection, YOLOv8PlateDetector
+from app.services.detector import Detection, PlateDetector
 from app.services.ocr import PlateOCR
 from app.utils.image import crop_with_padding, decode_image, upscale_if_small
 from app.utils.plate_format import normalize_plate_text
@@ -20,7 +20,7 @@ class RecognitionResult:
 class PlateRecognitionService:
     """Orchestrates detect -> crop -> preprocess -> OCR -> normalize."""
 
-    def __init__(self, detector: YOLOv8PlateDetector, ocr: PlateOCR, confidence_threshold: float) -> None:
+    def __init__(self, detector: PlateDetector, ocr: PlateOCR, confidence_threshold: float) -> None:
         self._detector = detector
         self._ocr = ocr
         self._confidence_threshold = confidence_threshold

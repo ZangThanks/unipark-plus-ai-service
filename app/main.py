@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
-from app.services.detector import YOLOv8PlateDetector
+from app.services.detector import LocalPlateDetector, RoboflowPlateDetector
 from app.services.ocr import PlateOCR
 from app.services.recognition_service import PlateRecognitionService
 
@@ -17,16 +17,28 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     settings = get_settings()
     try:
-        detector = YOLOv8PlateDetector(settings.model_path)
+        if settings.detector_backend == "roboflow":
+            detector = RoboflowPlateDetector(
+                api_key=settings.roboflow_api_key,
+                model_id=settings.roboflow_model_id,
+                api_url=settings.roboflow_api_url,
+            )
+            logger.info("Detector backend: roboflow (%s)", settings.roboflow_api_url)
+        else:
+            detector = LocalPlateDetector(settings.model_path)
+            logger.info("Detector backend: local (%s)", settings.model_path)
+
         ocr = PlateOCR(lang=settings.ocr_lang)
         app.state.recognition_service = PlateRecognitionService(
             detector=detector,
             ocr=ocr,
             confidence_threshold=settings.detection_confidence_threshold,
         )
-        logger.info("Model loaded from %s", settings.model_path)
     except Exception:
-        logger.exception("Không thể load model từ %s, service sẽ trả 503 cho /api/v1/plate/recognize", settings.model_path)
+        logger.exception(
+            "Không thể khởi tạo detector (backend=%s), service sẽ trả 503 cho /api/v1/plate/recognize",
+            settings.detector_backend,
+        )
         app.state.recognition_service = None
 
     yield
