@@ -1,7 +1,7 @@
 import io
 
 from app.api.v1.deps import get_recognition_service
-from app.services.detector import Detection
+from app.services.detector import Detection, DetectorUnavailableError
 from app.services.recognition_service import RecognitionResult
 
 
@@ -12,6 +12,8 @@ class FakeRecognitionService:
     def recognize(self, raw_bytes: bytes) -> RecognitionResult:
         if raw_bytes == b"invalid":
             raise ValueError("Ảnh không hợp lệ hoặc không thể giải mã")
+        if raw_bytes == b"roboflow-down":
+            raise DetectorUnavailableError("Không gọi được Roboflow API")
         return self._result
 
 
@@ -76,6 +78,19 @@ def test_recognize_invalid_image_returns_400(app, client):
 
     app.dependency_overrides.clear()
     assert response.status_code == 400
+
+
+def test_recognize_returns_502_when_detector_unavailable(app, client):
+    result = RecognitionResult(success=False, plate_text=None, ocr_confidence=None, detection=None, processing_time_ms=0)
+    app.dependency_overrides[get_recognition_service] = lambda: FakeRecognitionService(result)
+
+    response = client.post(
+        "/api/v1/plate/recognize",
+        files={"image": ("car.jpg", io.BytesIO(b"roboflow-down"), "image/jpeg")},
+    )
+
+    app.dependency_overrides.clear()
+    assert response.status_code == 502
 
 
 def test_recognize_returns_503_when_model_not_loaded(app, client):
