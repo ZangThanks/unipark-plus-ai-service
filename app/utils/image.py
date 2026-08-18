@@ -1,3 +1,5 @@
+import base64
+
 import cv2
 import numpy as np
 
@@ -36,3 +38,25 @@ def upscale_if_small(image: np.ndarray, min_height: int = 64) -> np.ndarray:
     scale = min_height / height
     new_size = (int(width * scale), int(height * scale))
     return cv2.resize(image, new_size, interpolation=cv2.INTER_CUBIC)
+
+
+def draw_bbox(
+    image: np.ndarray,
+    bbox: tuple[int, int, int, int],
+    color: tuple[int, int, int] = (0, 255, 0),
+    thickness: int = 3,
+) -> np.ndarray:
+    """Return a copy of image with a rectangle drawn around bbox (x1, y1, x2, y2)."""
+    annotated = image.copy()
+    x1, y1, x2, y2 = bbox
+    cv2.rectangle(annotated, (x1, y1), (x2, y2), color, thickness)
+    return annotated
+
+
+def encode_image_base64(image: np.ndarray, quality: int = 85) -> str:
+    """Encode image as JPEG and return a data URI usable directly in <img src>/RN <Image uri>."""
+    ok, buffer = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if not ok:
+        raise ValueError("Không encode được ảnh sang JPEG")
+    b64 = base64.b64encode(buffer.tobytes()).decode("ascii")
+    return f"data:image/jpeg;base64,{b64}"

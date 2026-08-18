@@ -4,9 +4,10 @@ Microservice Python/FastAPI nhận diện biển số xe (YOLO detect + PaddleOC
 cho hệ thống UniPark+. Service chỉ chịu trách nhiệm: **nhận ảnh xe → trả về chuỗi biển số
 + độ tin cậy**. Việc so khớp biển số vào/ra với CSDL do backend Next.js xử lý.
 
-Bước detect biển số dùng model YOLOv11 tự train (Roboflow), gọi qua **Roboflow Hosted
-Inference API** mặc định (`DETECTOR_BACKEND=roboflow`) — xem chi tiết ở
-[models/README.md](models/README.md).
+Bước detect biển số dùng model YOLOv11 tự train, chạy **hoàn toàn cục bộ** mặc định
+(`DETECTOR_BACKEND=local`, file weight tại `models/plate_detector.pt`) — không cần internet lúc
+chạy, nhanh và ổn định hơn hẳn so với gọi API cloud. Xem chi tiết cách train ở
+[dataset/README.md](dataset/README.md) và cách cấu hình ở [models/README.md](models/README.md).
 
 ## Yêu cầu
 
@@ -22,10 +23,11 @@ python -m venv .venv
 copy .env.example .env
 ```
 
-Điền `ROBOFLOW_API_KEY` và `ROBOFLOW_MODEL_ID` (dạng `workspace/project/version`, lấy từ URL
-project trên dashboard Roboflow) vào `.env` — đây là thông tin nhạy cảm, **không commit**.
-`DETECTOR_BACKEND=roboflow` là mặc định nên không cần đổi gì thêm. Nếu muốn chạy detect bằng
-file `.pt` cục bộ thay vì gọi Roboflow, xem [models/README.md](models/README.md).
+`DETECTOR_BACKEND=local` là mặc định — cần có file `models/plate_detector.pt`. Train file này
+bằng dataset thật (`.venv\Scripts\python.exe scripts\train_local_model.py`, xem
+[dataset/README.md](dataset/README.md)), hoặc tạm dùng model pretrained công khai
+(`python scripts\download_model.py`) để chạy thử nhanh. Muốn gọi Roboflow Hosted Inference API
+thay vì chạy cục bộ, xem [models/README.md](models/README.md).
 
 ```
 .venv\Scripts\python.exe -m uvicorn app.main:app --reload
@@ -62,25 +64,27 @@ curl http://localhost:8000/health
 Gọi thử nhận diện biển số bằng ảnh mẫu có sẵn trong `assets/`:
 
 ```
-curl -X POST http://localhost:8000/api/v1/plate/recognize -F "image=@assets/bien-so-test.jpg"
+curl -X POST http://localhost:8000/api/v1/plate/recognize -F "image=@assets/motorbike02.jpg"
 ```
 
-Kết quả mẫu (đã verify thực tế với model hiện tại):
+Kết quả mẫu (đã verify thực tế với model hiện tại, backend `local`):
 
 ```json
 {
   "success": true,
-  "plate_text": "54-L19999",
-  "confidence": 0.99,
-  "detection": { "bbox": [61, 45, 161, 125], "confidence": 0.67 },
-  "processing_time_ms": 3215,
+  "plate_text": "15-P1037.37",
+  "confidence": 0.9999,
+  "detection": { "bbox": [144, 287, 307, 434], "confidence": 0.85 },
+  "processing_time_ms": 3914,
   "message": null
 }
 ```
 
 `plate_text`/`bbox`/`confidence` phải ổn định qua các lần gọi (do model quyết định); riêng
-`processing_time_ms` dao động khá lớn — request đầu tiên sau khi khởi động thường chậm hơn hẳn
-(PaddleOCR "warm up" lần đầu, quan sát thực tế ~13s), các request sau đó nhanh hơn nhiều (~3s).
+`processing_time_ms` dao động khá lớn tuỳ ảnh và trạng thái warm-up của PaddleOCR — quan sát thực
+tế từ ~3.5s (ảnh đơn giản, đã warm) đến ~18-20s (lần gọi đầu sau khi khởi động, hoặc một số ảnh
+khiến PaddleOCR xử lý lâu hơn). Bước detect YOLO tự nó rất nhanh (~5-12ms trên GPU khi train, dưới
+vài chục ms khi inference) — phần lớn thời gian là do OCR đọc ký tự, không phải do detector.
 
 Cũng có thể test bằng Swagger UI tại http://localhost:8000/docs (mục `POST /api/v1/plate/recognize`
 → "Try it out" → chọn file ảnh).
@@ -135,9 +139,15 @@ Response khi phát hiện thành công:
   "confidence": 0.93,
   "detection": { "bbox": [120, 80, 340, 180], "confidence": 0.97 },
   "processing_time_ms": 120,
-  "message": null
+  "message": null,
+  "annotated_image": "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
 }
 ```
+
+`annotated_image` là ảnh gốc đã vẽ khung quanh vùng biển số phát hiện được, dạng data URI JPEG —
+dùng thẳng được trong `<img src>` (web) hoặc `<Image source={{ uri }}>` (React Native) mà không
+cần xử lý gì thêm. Chỉ có giá trị (khác `null`) khi `detection` khác `null` (kể cả trường hợp phát
+hiện được vùng biển số nhưng OCR không đọc được chữ).
 
 Response khi không phát hiện được biển số (HTTP 200):
 
@@ -148,7 +158,8 @@ Response khi không phát hiện được biển số (HTTP 200):
   "confidence": null,
   "detection": null,
   "processing_time_ms": 80,
-  "message": "Không phát hiện được biển số"
+  "message": "Không phát hiện được biển số",
+  "annotated_image": null
 }
 ```
 

@@ -1,30 +1,36 @@
 # Model detect biển số
 
-Mặc định (`DETECTOR_BACKEND=roboflow` trong `.env`) service gọi thẳng model YOLOv11 đã train
-trên Roboflow (1.2k ảnh) qua **Roboflow Hosted Inference API** — không cần file weight nào
-trong thư mục này. Cần điền `ROBOFLOW_API_KEY` và `ROBOFLOW_MODEL_ID` (dạng
-`workspace/project/version`, lấy từ URL project trên dashboard Roboflow) vào `.env`; xem
-`.env.example`. Hai giá trị này là thông tin nhạy cảm/riêng tư của project — không commit vào
-git hay chia sẻ ra ngoài.
+Mặc định (`DETECTOR_BACKEND=local` trong `.env`) service detect biển số hoàn toàn cục bộ bằng
+`ultralytics.YOLO` load file `.pt` tại đây (`plate_detector.pt`, không commit vào git — xem
+`.gitignore`) — không cần internet lúc chạy, latency thấp và ổn định hơn hẳn so với gọi API.
 
-Đánh đổi khi dùng backend này: mỗi request `/api/v1/plate/recognize` cần gọi mạng ra ngoài tới
-Roboflow (thêm độ trễ, phụ thuộc kết nối internet và giới hạn gói Roboflow đang dùng). Lỗi gọi
-API (sai key, hết quota, mất mạng) sẽ khiến endpoint trả `502` — xem README.md.
+## Lấy model
 
-## Chuyển sang chạy offline bằng file weight cục bộ
+**Train cục bộ (khuyến nghị)** — dùng dataset thật đã export từ Roboflow (project
+`huynh-thanh-giang/unipark-license-plate`, 2 class `car_license_plate`/`motorcycle_license_plate`,
+xem [dataset/README.md](../dataset/README.md)):
 
-Đặt `DETECTOR_BACKEND=local` trong `.env` để detect hoàn toàn cục bộ (không cần internet lúc
-chạy), dùng `ultralytics.YOLO` load thẳng file `.pt` — hỗ trợ sẵn cả checkpoint YOLOv8 lẫn
-YOLOv11, không cần sửa code. Cần có file `models/plate_detector.pt` (không commit vào git, xem
-`.gitignore`), lấy bằng một trong hai cách:
+```
+.venv\Scripts\python.exe scripts\train_local_model.py
+```
 
-1. **Model pretrained công khai (để chạy thử nhanh)** — chạy
-   `python scripts/download_model.py`. Script tải `best.pt` từ Hugging Face repo
-   `Koushim/yolov8-license-plate-detection` (YOLOv8n, 1 class `license_plate`, chưa tối ưu cho
-   biển số VN).
-2. **File weight thật đã train (khuyến nghị cho production)** — nếu có sẵn file `.pt` (vd. tự
-   fine-tune theo hướng dẫn ở [dataset/README.md](../dataset/README.md), hoặc export được từ
-   Roboflow nếu gói đang dùng hỗ trợ tải weight), chỉ cần đặt vào thư mục này với tên
-   `plate_detector.pt` (hoặc trỏ `MODEL_PATH` trong `.env` tới đường dẫn khác) — không cần sửa
-   code, `LocalPlateDetector` (`app/services/detector.py`) dùng chung cho mọi checkpoint
-   ultralytics YOLO.
+Script tự train (YOLOv11n, mặc định 100 epoch) rồi copy weight tốt nhất đè vào
+`models/plate_detector.pt` — không cần thao tác gì thêm.
+
+**Model pretrained công khai (chỉ để chạy thử nhanh, chưa tối ưu cho biển số VN)** — nếu chưa kịp
+train, chạy `python scripts/download_model.py` để tải `best.pt` từ Hugging Face repo
+`Koushim/yolov8-license-plate-detection` (YOLOv8n, 1 class `license_plate`).
+
+**File weight có sẵn khác** — chỉ cần đặt vào thư mục này với tên `plate_detector.pt` (hoặc trỏ
+`MODEL_PATH` trong `.env` tới đường dẫn khác) — không cần sửa code, `LocalPlateDetector`
+(`app/services/detector.py`) dùng chung cho mọi checkpoint ultralytics YOLO (cả YOLOv8 lẫn
+YOLOv11).
+
+## Chuyển sang gọi Roboflow Hosted Inference API (thay vì chạy cục bộ)
+
+Đặt `DETECTOR_BACKEND=roboflow` trong `.env` nếu muốn/cần gọi API cloud thay vì chạy model cục bộ
+(ví dụ máy không đủ mạnh để train/chạy inference). Cần điền `ROBOFLOW_API_KEY` và
+`ROBOFLOW_MODEL_ID` (dạng `workspace/project/version`) — thông tin nhạy cảm, không commit git.
+Đánh đổi: mỗi request `/api/v1/plate/recognize` cần gọi mạng ra ngoài (thêm độ trễ, phụ thuộc kết
+nối internet và giới hạn gói Roboflow). Lỗi gọi API (sai key, hết quota, mất mạng) khiến endpoint
+trả `502` — xem README.md.

@@ -10,8 +10,12 @@ venv/
 
 # Model weights
 models/*.pt
+models/*.pt.bak
 models/*.onnx
 models/*.pth
+
+# Checkpoint pretrained mà Ultralytics tự tải về thư mục gốc khi train (vd. yolo11n.pt, yolo26n.pt)
+/*.pt
 
 # Ultralytics runtime output
 runs/

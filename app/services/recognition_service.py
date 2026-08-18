@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from app.services.detector import Detection, PlateDetector
 from app.services.ocr import PlateOCR
-from app.utils.image import crop_with_padding, decode_image, upscale_if_small
+from app.utils.image import crop_with_padding, decode_image, draw_bbox, encode_image_base64, upscale_if_small
 from app.utils.plate_format import normalize_plate_text
 
 
@@ -15,6 +15,7 @@ class RecognitionResult:
     detection: Detection | None
     processing_time_ms: int
     message: str | None = None
+    annotated_image: str | None = None
 
 
 class PlateRecognitionService:
@@ -43,6 +44,8 @@ class PlateRecognitionService:
                 message="Không phát hiện được biển số",
             )
 
+        annotated_image = encode_image_base64(draw_bbox(image, detection.bbox))
+
         cropped = crop_with_padding(image, detection.bbox)
         cropped = upscale_if_small(cropped)
 
@@ -57,6 +60,7 @@ class PlateRecognitionService:
                 detection=detection,
                 processing_time_ms=self._elapsed_ms(started_at),
                 message="Phát hiện được vùng biển số nhưng không đọc được ký tự",
+                annotated_image=annotated_image,
             )
 
         return RecognitionResult(
@@ -65,6 +69,7 @@ class PlateRecognitionService:
             ocr_confidence=ocr_confidence,
             detection=detection,
             processing_time_ms=self._elapsed_ms(started_at),
+            annotated_image=annotated_image,
         )
 
     @staticmethod

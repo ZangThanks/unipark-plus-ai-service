@@ -13,6 +13,7 @@ class PlateRecognitionResponse(BaseModel):
     detection: DetectionInfo | None = None
     processing_time_ms: int
     message: str | None = None
+    annotated_image: str | None = None
 
 
 class HealthResponse(BaseModel):

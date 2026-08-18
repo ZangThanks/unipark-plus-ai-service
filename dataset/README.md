@@ -1,95 +1,109 @@
-# Dataset — Fine-tune YOLOv8 nhận diện biển số
+# Dataset — train YOLOv11 nhận diện biển số
 
-Hướng dẫn chuẩn bị dữ liệu và fine-tune lại `models/plate_detector.pt` bằng ảnh thực tế
-(đặc biệt là biển số Việt Nam) để cải thiện độ chính xác so với model pretrained gốc.
+Dataset thật dùng để train nằm ở **`../dataset-downloaded/`** (thư mục ngang cấp với
+`unipark-plus-ai-service/`, do Roboflow export trực tiếp từ project
+`huynh-thanh-giang/unipark-license-plate` v1 — đúng project được cấu hình qua `ROBOFLOW_MODEL_ID`
+khi dùng backend `roboflow`). Thư mục `dataset/` bên trong repo này (`images/train`, `images/val`,
+`labels/train`, `labels/val`) chỉ còn là scaffold rỗng từ lần khởi tạo project trước, **không còn
+dùng nữa** — không cần bỏ ảnh vào đây.
 
-## Ý nghĩa các thư mục
-
-| Thư mục | Ý nghĩa |
-|---|---|
-| `dataset/images/train/` | Ảnh gốc dùng để train (~80% tổng số ảnh) |
-| `dataset/images/val/` | Ảnh gốc dùng để validate trong lúc train, đánh giá model có học tốt không (~20%) |
-| `dataset/labels/train/` | File nhãn `.txt` (định dạng YOLO) tương ứng 1-1 với từng ảnh trong `images/train/` |
-| `dataset/labels/val/` | File nhãn `.txt` tương ứng 1-1 với từng ảnh trong `images/val/` |
-| `dataset/data.yaml` | File cấu hình khai báo đường dẫn + danh sách class cho Ultralytics đọc khi train |
-
-## Ảnh nào cần bỏ vào đâu
-
-- Mỗi ảnh trong `images/train/` hoặc `images/val/` **phải có 1 file `.txt` cùng tên** (khác đuôi)
-  trong `labels/train/` hoặc `labels/val/` tương ứng.
-  Ví dụ: `images/train/xe001.jpg` ↔ `labels/train/xe001.txt`.
-- Nên là ảnh thực tế chụp từ (hoặc sát với) camera sẽ lắp ở cổng bãi xe: nhiều góc/ánh sáng
-  ngày-đêm/loại xe (ô tô, xe máy)/loại biển (1 dòng, 2 dòng, trắng/vàng/xanh) càng đa dạng càng tốt.
-- Ảnh không chứa biển số vẫn dùng được (negative example) — để file `.txt` tương ứng rỗng (0 dòng),
-  không bắt buộc phải có ở lần train đầu tiên.
-- Chia tỷ lệ khoảng 80% ảnh vào `train/`, 20% vào `val/` (Roboflow tự làm việc này khi export, xem
-  bên dưới).
-
-## Format file nhãn (`.txt`)
-
-Mỗi dòng trong file `.txt` là 1 bounding box:
+## Cấu trúc `../dataset-downloaded/`
 
 ```
-class_id x_center y_center width height
+dataset-downloaded/
+  data.yaml
+  train/images/  train/labels/   (1062 ảnh)
+  valid/images/  valid/labels/   (135 ảnh)
+  test/images/   test/labels/    (10 ảnh)
 ```
 
-- Toạ độ chuẩn hoá theo tỷ lệ ảnh (giá trị 0.0–1.0), không phải pixel.
-- Dataset chỉ có 1 class `license_plate` nên `class_id` luôn là `0`.
-- Ví dụ ảnh có 1 biển số: file `.txt` chỉ có 1 dòng, dạng `0 0.512 0.634 0.145 0.081`.
+- Định dạng nhãn: YOLO `.txt` chuẩn (`class_id x_center y_center width height`, toạ độ chuẩn hoá
+  0.0–1.0), 1 file `.txt` cho mỗi ảnh.
+- 2 class: `car_license_plate` (id `0`), `motorcycle_license_plate` (id `1`) — xem
+  `dataset-downloaded/data.yaml`.
+- Ảnh đã được Roboflow tiền xử lý: auto-orient, resize 640×640 (khớp sẵn `imgsz=640` lúc train),
+  cùng augmentation (flip, crop, brightness, noise) tạo thêm bản sao cho tập `train/`.
 
-## Cấu hình `dataset/data.yaml`
-
-```yaml
-path: .                  # thư mục gốc dataset (chính là thư mục chứa file data.yaml này)
-train: images/train
-val: images/val
-
-nc: 1
-names: ["license_plate"]
-```
-
-- `path`: thư mục gốc dataset; `train`/`val` là đường dẫn tương đối tính từ `path`.
-- `nc`: số lượng class (ở đây là `1`).
-- `names`: danh sách tên class theo đúng thứ tự `class_id` (id `0` → `license_plate`).
-- Giữ đúng tên class `license_plate` vì model gốc `models/plate_detector.pt`
-  (`Koushim/yolov8-license-plate-detection`, xem [../models/README.md](../models/README.md)) đã
-  dùng tên class này — khớp tên giúp fine-tune tiếp từ model có sẵn thay vì train lại từ đầu.
-
-## Xuất dữ liệu bằng Roboflow
-
-[Roboflow](https://roboflow.com) dùng để gắn nhãn và export sẵn đúng format Ultralytics YOLOv8:
-
-1. Tạo project mới trên roboflow.com, chọn loại **Object Detection**.
-2. Upload toàn bộ ảnh thu thập được (kéo-thả hàng loạt).
-3. Vào **Annotate**: vẽ bounding box quanh từng vùng biển số trong mỗi ảnh, gắn nhãn class
-   `license_plate` (chỉ 1 class, đặt tên thống nhất — đúng như trong `data.yaml`).
-4. Sau khi gắn nhãn hết, vào **Generate** (Generate New Version):
-   - Chọn tỷ lệ chia Train/Valid (khuyến nghị ~80/20, khớp với cấu trúc `images/train` +
-     `images/val` hiện có — không cần tạo thêm tập Test).
-   - Có thể bật **Preprocessing** (Auto-Orient, Resize 640×640 cho khớp `imgsz=640` lúc train) và
-     **Augmentation** (flip, brightness...) để tăng số lượng ảnh training — không bắt buộc ở lần đầu.
-   - Bấm **Generate**.
-5. Vào **Export Dataset** → chọn format **"YOLOv8"** → **"download zip to computer"**.
-6. Giải nén zip, copy đúng vào cấu trúc project này:
-   - `train/images/*` → `dataset/images/train/`
-   - `train/labels/*` → `dataset/labels/train/`
-   - `valid/images/*` → `dataset/images/val/`
-   - `valid/labels/*` → `dataset/labels/val/`
-   - File `data.yaml` Roboflow xuất ra: đối chiếu rồi cập nhật `dataset/data.yaml` theo mẫu ở trên
-     — Roboflow thường ghi đường dẫn tuyệt đối riêng của máy họ tải về, cần sửa lại `path`/
-     `train`/`val` cho khớp cấu trúc thư mục trong repo này.
-
-## Chạy fine-tune sau khi có dataset
+## Train
 
 ```
-.venv\Scripts\yolo.exe detect train data=dataset/data.yaml model=models/plate_detector.pt epochs=100 imgsz=640
+.venv\Scripts\python.exe scripts\train_local_model.py
 ```
 
-- `model=models/plate_detector.pt`: load từ model hiện có để fine-tune tiếp (transfer learning),
-  không train từ đầu.
-- Theo dõi `mAP50`/`precision`/`recall` hiển thị trong lúc train để biết model học có tốt không.
-- Model tốt nhất sau khi train nằm ở `runs/detect/train/weights/best.pt` — copy đè file này vào
-  `models/plate_detector.pt` (đúng path đã cấu hình trong `.env`, không cần sửa code).
-- Test lại bằng ảnh thực tế (kể cả ảnh từng bị model cũ đoán sai) để xác nhận đã cải thiện.
-- Máy không có GPU rời thì train trên CPU sẽ rất chậm — nên dùng Google Colab (free tier có GPU)
-  cho bước train, sau đó tải `best.pt` về máy này.
+Script sẽ:
+1. Load `yolo11n.pt` (COCO-pretrained, Ultralytics tự tải).
+2. Train trên `../dataset-downloaded/data.yaml` (100 epoch, `imgsz=640`, early-stop nếu 30 epoch
+   liền không cải thiện — có thể chỉnh qua tham số dòng lệnh, xem `--help`).
+3. Nếu `models/plate_detector.pt` đã có sẵn, tự backup thành `models/plate_detector.pt.bak`
+   (ghi đè bản backup cũ nếu có — chỉ giữ 1 đời gần nhất) trước khi copy weight vừa train
+   (`best.pt`) đè vào `models/plate_detector.pt` (đúng đường dẫn `MODEL_PATH` mặc định trong
+   `.env`). Muốn khôi phục model trước đó: xoá `plate_detector.pt`, đổi tên `plate_detector.pt.bak`
+   thành `plate_detector.pt`.
+
+Sau khi train xong, đặt `DETECTOR_BACKEND=local` trong `.env` rồi khởi động lại service — không
+cần sửa code, `LocalPlateDetector` (`app/services/detector.py`) đã hỗ trợ sẵn checkpoint YOLOv11.
+
+Có GPU rời (NVIDIA) thì nên cài `torch` bản có CUDA trước khi train (nhanh hơn nhiều lần so với
+CPU — ví dụ máy dùng để phát triển project này train 1207 ảnh/100 epoch chỉ mất ~15 phút trên
+RTX 4060 nhờ early-stop, thay vì hàng giờ trên CPU):
+
+```
+.venv\Scripts\python.exe -m pip uninstall torch torchvision -y
+.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+.venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available())"
+```
+
+Nếu `cu124` không có wheel khớp version torch/Python tại thời điểm cài, xem lệnh chính xác tại
+[pytorch.org/get-started/locally](https://pytorch.org/get-started/locally/). Máy chỉ có CPU thì
+bỏ qua bước này, script vẫn chạy được (`--device cpu`), chỉ chậm hơn nhiều.
+
+## Đánh giá
+
+- `mAP50`/`precision`/`recall` in ra cuối quá trình train tính trên tập `valid/` (135 ảnh) — số
+  liệu đáng tin cậy nhất vì đây là tập không dùng để học.
+- Tập `test/` chỉ có 10 ảnh, chỉ mang tính tham khảo thêm, không đủ lớn để kết luận:
+  ```
+  .venv\Scripts\yolo.exe detect val model=models/plate_detector.pt data=../dataset-downloaded/data.yaml split=test
+  ```
+- Nên test thêm bằng ảnh thực tế mới, không nằm trong `dataset-downloaded/` (kể cả ảnh trong
+  `assets/` — một vài ảnh ở đó đã lọt vào tập `train/` khi Roboflow export, nên không phải ảnh
+  "chưa từng thấy" theo đúng nghĩa).
+
+## Thêm ảnh mới + train lại (khi có thêm dữ liệu)
+
+Nguồn dữ liệu gốc của dataset hiện tại là project Roboflow
+[`huynh-thanh-giang/unipark-license-plate`](https://universe.roboflow.com/huynh-thanh-giang/unipark-license-plate)
+— khuyến nghị **gán nhãn ảnh mới ngay trên Roboflow** (thay vì gán nhãn thủ công bằng tool khác)
+vì đây là nơi đang quản lý toàn bộ dataset, tự động export đúng format, tự chia
+train/valid/test, có sẵn preprocessing/augmentation. Các bước:
+
+1. **Upload ảnh mới** — đăng nhập workspace `huynh-thanh-giang`, mở project
+   `unipark-license-plate`, vào tab **Upload**, kéo-thả ảnh mới vào.
+2. **Annotate (gán nhãn)** — với mỗi ảnh mới, vẽ bounding box quanh biển số, gán đúng 1 trong 2
+   class hiện có: `car_license_plate` hoặc `motorcycle_license_plate` (giữ nguyên tên, phân biệt
+   hoa/thường). Muốn thêm class mới (vd. biển số xe tải) là thay đổi lớn hơn — phải sửa lại
+   `nc`/`names`, model cũ (2 class) không tương thích ngược, không nằm trong phạm vi hướng dẫn này.
+3. **Generate version mới** — vào **Generate**, tạo version mới (v2, v3...). Có thể giữ nguyên tỷ
+   lệ chia train/valid/test và preprocessing/augmentation như lần trước để nhất quán. **Lưu ý**:
+   mỗi version Roboflow tạo ra luôn gồm lại **toàn bộ ảnh trong project** (cũ + mới), không chỉ
+   riêng ảnh vừa upload — nên số ảnh trong `train/` sau augmentation sẽ khác 1062 ảnh hiện tại,
+   đây là hành vi bình thường.
+4. **Export** — vào **Export Dataset**, chọn định dạng **"YOLOv8"** (tương thích cả YOLOv8/YOLOv11)
+   → **"download zip to computer"**.
+5. **Thay thế `../dataset-downloaded/`** — giải nén, ghi đè đúng cấu trúc hiện có (`train/`,
+   `valid/`, `test/`, mỗi thư mục có `images/`+`labels/`, cùng `data.yaml`). Không cần sửa gì
+   trong code hay script vì `scripts/train_local_model.py` luôn trỏ cố định tới
+   `../dataset-downloaded/data.yaml`.
+6. **Train lại** — chạy lại đúng lệnh ở mục "Train" phía trên
+   (`.venv\Scripts\python.exe scripts\train_local_model.py`). Script train lại từ đầu (không
+   fine-tune tiếp từ weight cũ, nhất quán với cách train lần đầu) trên toàn bộ dataset mới, tự
+   backup model cũ và copy weight mới vào `models/plate_detector.pt` như mô tả ở trên.
+7. **So sánh trước khi tin dùng** — đối chiếu `precision`/`recall`/`mAP50` script in ra cuối cùng
+   với lần train trước đó (lần đầu tiên: precision ~0.97, recall ~0.97, mAP50 ~0.98 trên tập
+   valid). Nếu số liệu thấp hơn đáng kể, khả năng nhãn mới có sai sót — nên kiểm tra lại trên
+   Roboflow, hoặc khôi phục model cũ bằng file `.pt.bak` (xem mục "Train" phía trên) trong lúc chờ
+   sửa nhãn.
+
+Gán nhãn ngoài Roboflow (vd. LabelImg, CVAT) vẫn khả thi nếu không muốn phụ thuộc dịch vụ ngoài —
+chỉ cần đúng format `.txt` YOLO (`class_id x_center y_center width height`, chuẩn hoá 0.0–1.0) và
+đặt đúng cấu trúc thư mục khớp `data.yaml` hiện tại.

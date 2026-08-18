@@ -47,6 +47,24 @@ def test_recognize_success(app, client):
     assert body["detection"]["bbox"] == [10, 20, 100, 60]
 
 
+def test_recognize_success_includes_annotated_image(app, client):
+    result = RecognitionResult(
+        success=True,
+        plate_text="51H-123.45",
+        ocr_confidence=0.93,
+        detection=Detection(bbox=(10, 20, 100, 60), confidence=0.97),
+        processing_time_ms=120,
+        annotated_image="data:image/jpeg;base64,AAAA",
+    )
+    app.dependency_overrides[get_recognition_service] = lambda: FakeRecognitionService(result)
+
+    response = client.post("/api/v1/plate/recognize", files=_upload_file())
+
+    app.dependency_overrides.clear()
+    body = response.json()
+    assert body["annotated_image"] == "data:image/jpeg;base64,AAAA"
+
+
 def test_recognize_no_detection(app, client):
     result = RecognitionResult(
         success=False,
@@ -65,6 +83,7 @@ def test_recognize_no_detection(app, client):
     body = response.json()
     assert body["success"] is False
     assert body["plate_text"] is None
+    assert body["annotated_image"] is None
 
 
 def test_recognize_invalid_image_returns_400(app, client):

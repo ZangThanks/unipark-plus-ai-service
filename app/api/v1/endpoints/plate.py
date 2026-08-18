@@ -35,4 +35,5 @@ async def recognize_plate(
         detection=detection_info,
         processing_time_ms=result.processing_time_ms,
         message=result.message,
+        annotated_image=result.annotated_image,
     )
