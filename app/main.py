@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.services.detector import LocalPlateDetector, RoboflowPlateDetector
+from app.services.face import create_face_service
 from app.services.ocr import PlateOCR
 from app.services.recognition_service import PlateRecognitionService
 
@@ -40,6 +41,19 @@ async def lifespan(app: FastAPI):
             settings.detector_backend,
         )
         app.state.recognition_service = None
+
+    # Khởi tạo tách riêng: thiếu model khuôn mặt không được làm hỏng nhận diện biển số và ngược lại
+    try:
+        face_service = create_face_service(settings)
+        app.state.face_service = face_service
+        logger.info(
+            "Face service: YuNet + %s, nguong khop %.3f",
+            face_service.model_name,
+            face_service.match_threshold,
+        )
+    except Exception:
+        logger.exception("Không thể khởi tạo face service, /api/v1/face/* sẽ trả 503")
+        app.state.face_service = None
 
     yield
 

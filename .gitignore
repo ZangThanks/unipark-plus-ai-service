@@ -23,3 +23,9 @@ runs/
 # Test / cache
 .pytest_cache/
 .coverage
+
+# Ảnh khuôn mặt là dữ liệu cá nhân - chỉ giữ README hướng dẫn
+dataset/faces/*
+!dataset/faces/README.md
+# Dataset người nổi tiếng VN tải bằng scripts/download_celeb_faces.py (~8.5k ảnh)
+dataset/faces_celeb/

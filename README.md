@@ -167,6 +167,41 @@ Response khi không phát hiện được biển số (HTTP 200):
 - `502`: gọi Roboflow Hosted Inference API thất bại (chỉ với `DETECTOR_BACKEND=roboflow`).
 - `503`: detector chưa sẵn sàng (kiểm tra `DETECTOR_BACKEND`/`ROBOFLOW_*`/`MODEL_PATH`).
 
+## Khuôn mặt (luồng khách vãng lai)
+
+Chạy **hoàn toàn cục bộ** bằng OpenCV trên CPU, không gọi dịch vụ cloud nào. Dùng các model đã
+train sẵn:
+
+- YuNet (OpenCV Zoo): phát hiện khuôn mặt và 5 điểm mốc.
+- SFace (OpenCV Zoo): căn chỉnh khuôn mặt về 112x112 theo điểm mốc.
+- **ArcFace r50** (InsightFace `buffalo_l`, mặc định): trích vector đặc trưng 512 chiều, khoảng
+  135ms/ảnh trên CPU. Đổi lại SFace (vector 128 chiều) bằng `FACE_RECOGNIZER_BACKEND=sface`.
+  Giấy phép model InsightFace chỉ cho dùng phi thương mại hoặc nghiên cứu.
+
+So sánh trên dataset 224 người nổi tiếng Việt Nam (`scripts\download_celeb_faces.py`, khoảng
+4.400 ảnh). Cùng mức nhận nhầm người lạ 0,1%, ArcFace từ chối nhầm 21%, SFace là 55%. Ngưỡng mặc
+định: ArcFace 0.45, SFace 0.55.
+
+Khách vãng lai không có ảnh từ trước, nên đây là bài toán **xác minh 1:1**. Lúc vào, Core lưu
+vector khuôn mặt vào phiên gửi xe. Lúc ra, Core so vector mới với vector đó.
+
+```
+.venv\Scripts\python.exe scripts\download_face_models.py   # tải 3 file .onnx về models/ (1 lần)
+```
+
+- `POST /api/v1/face/analyze` (multipart field `image`) tìm khuôn mặt rõ nhất và chấm chất lượng
+  (đúng 1 người, đủ to, đủ nét, đủ sáng). Kết quả `ok=true` mới kèm `embedding`. Khi chưa đạt,
+  `reason` mô tả lý do để hiện cho khách. Trả thêm `face_image` (mặt đã căn chỉnh) và
+  `annotated_image` (ảnh gốc có khoanh mặt, Core lưu làm minh chứng).
+- `POST /api/v1/face/verify` nhận `{ "embedding_a": [...], "embedding_b": [...] }` và trả
+  `{ "score", "threshold", "matched" }`, trong đó `score` là cosine. Hai vector phải cùng số chiều
+  với model đang chạy, nên vector lưu bằng model cũ sẽ bị trả `400`.
+- `503` nghĩa là thiếu file model, cần chạy script tải ở trên.
+
+**Hiệu chỉnh ngưỡng** (bước "train" của luồng): thu ảnh từ chính ESP32-CAM của bãi bằng
+`scripts\collect_faces.py`, rồi chạy `scripts\calibrate_face_threshold.py --write-env`. Xem chi
+tiết ở [dataset/faces/README.md](dataset/faces/README.md).
+
 ## Test
 
 ```

@@ -19,3 +19,4 @@ class PlateRecognitionResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
+    face_model_loaded: bool = False
