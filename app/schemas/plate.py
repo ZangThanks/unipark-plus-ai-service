@@ -20,3 +20,4 @@ class HealthResponse(BaseModel):
     status: str
     model_loaded: bool
     face_model_loaded: bool = False
+    parking_model_available: bool = False

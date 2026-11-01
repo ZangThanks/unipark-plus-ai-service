@@ -202,6 +202,46 @@ vector khuôn mặt vào phiên gửi xe. Lúc ra, Core so vector mới với ve
 `scripts\collect_faces.py`, rồi chạy `scripts\calibrate_face_threshold.py --write-env`. Xem chi
 tiết ở [dataset/faces/README.md](dataset/faces/README.md).
 
+## Giám sát đậu xe (đo độ lệch so với ô ảo)
+
+ESP32-CAM gắn phía sau hàng đậu. Service nhận ảnh + cấu hình vùng (4 góc trên ảnh, kích thước
+thật, lưới ô ảo do Core gửi) và trả số đo thô; Core giữ trạng thái theo thời gian và quyết định
+vi phạm/trừ điểm.
+
+Các bước xử lý:
+
+1. **Ma trận H** đổi pixel → cm trên sàn từ 4 góc vùng (lưu chuẩn hoá 0..1 nên chụp SVGA hay
+   UXGA đều dùng được).
+2. **Tách xe:** YOLO-seg COCO (`motorcycle`/`bicycle`, kèm `person` để biết bị che) hoặc **trừ
+   nền** trên ảnh đã nắn (so với ảnh chụp lúc vùng trống - hợp với mô hình thu nhỏ).
+3. **Hướng xe = vector riêng lớn nhất của ma trận hiệp phương sai** các điểm vết xe trên sàn.
+4. **Khớp hình chữ nhật kích thước xe chuẩn**, neo ở đầu gần camera (phần cao của xe bị chiếu
+   kéo dài ra xa camera nên đầu xa không tin được).
+5. **Độ lệch so với ô:** góc (có dấu), lệch ngang, tỉ lệ tràn ô, tỉ lệ chiếm ô kề, tỉ lệ lấn lối
+   đi, ô cấm đậu; kèm hướng trung vị/MAD từng hàng để Core phát hiện "cả hàng cùng lệch".
+
+```
+.venv\Scripts\python.exe scripts\download_parking_model.py   # tải yolo11n-seg.pt (6 MB, 1 lần)
+```
+
+- `POST /api/v1/parking/analyze` - multipart `image`, `config` (JSON `ZoneConfig`, xem
+  `app/schemas/parking.py`), `reference` (ảnh nền, tuỳ chọn). Trả danh sách xe với `heading_deg`,
+  `cell_index`, `metrics`, cờ `reliable`, cùng `overlay_image`/`birdseye_image` (đã làm mờ mặt người).
+- `POST /api/v1/parking/calibrate` - xem trước ảnh nhìn từ trên xuống + đo sai số đoạn kiểm tra.
+- `POST /api/v1/parking/drift` - so ORB với ảnh lúc hiệu chỉnh, trả `shift_px` và `suggested_quad`.
+- `POST /api/v1/parking/plate` - multipart `image` (UXGA) + `bbox_norm` của xe: cắt đúng xe rồi mới
+  đọc biển số (một khung hình có nhiều xe), trả cùng định dạng `/plate/recognize`.
+
+**Đánh giá (thí nghiệm E1):**
+
+```
+.venv\Scripts\python.exe scripts\evaluate_parking.py synthetic          # ảnh tổng hợp, quét 0..45°
+.venv\Scripts\python.exe scripts\evaluate_parking.py dataset <thư-mục>  # ảnh thật có gán nhãn
+```
+
+Kết quả ảnh tổng hợp (cách trừ nền, 228 xe): xe "phẳng" MAE 0,12°; phần cao kéo dài 30 cm MAE
+2,1°; kéo dài 60 cm MAE 9,3° → camera càng cao, nhìn càng dốc thì càng chính xác.
+
 ## Test
 
 ```

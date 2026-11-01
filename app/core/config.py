@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     # Bỏ trống = ngưỡng mặc định theo model (resolved_face_match_threshold). Thang điểm cosine của
     # 2 model khác nhau nên đổi model phải đổi ngưỡng. Hiệu chỉnh bằng scripts/calibrate_face_threshold.py
     face_match_threshold: float | None = None
+
+    # Giám sát đậu xe - YOLO-seg COCO, tải bằng scripts/download_parking_model.py. Thiếu model thì
+    # vùng nào có ảnh nền vẫn phân tích được bằng cách trừ nền.
+    parking_seg_model_path: str = "models/yolo11n-seg.pt"
+    parking_seg_confidence: float = 0.35
+    parking_seg_imgsz: int = 640
+
     allowed_origins: str = "http://localhost:3000"
     host: str = "0.0.0.0"
     port: int = 8000

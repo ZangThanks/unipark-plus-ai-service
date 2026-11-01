@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.deps import create_parking_analyzer
 from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.services.detector import LocalPlateDetector, RoboflowPlateDetector
@@ -54,6 +55,13 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Không thể khởi tạo face service, /api/v1/face/* sẽ trả 503")
         app.state.face_service = None
+
+    app.state.parking_analyzer = create_parking_analyzer()
+    logger.info(
+        "Parking analyzer: YOLO-seg %s (%s)",
+        settings.parking_seg_model_path,
+        "có sẵn" if app.state.parking_analyzer.yolo.available else "chưa tải - chỉ dùng được cách trừ nền",
+    )
 
     yield
 
