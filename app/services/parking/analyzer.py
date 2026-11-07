@@ -47,7 +47,7 @@ from app.services.parking.segmenters import (
     VehicleInstance,
     YoloVehicleSegmenter,
 )
-from app.utils.image import decode_image, encode_image_base64
+from app.utils.image import decode_image, encode_image_base64, encode_image_webp_base64
 
 logger = logging.getLogger(__name__)
 
@@ -326,7 +326,8 @@ class ParkingAnalyzer:
         cam = (int(np.clip(cam[0], 8, bw - 8)), int(np.clip(cam[1], 8, bh - 8)))
         cv2.circle(top, cam, 6, WHITE, -1, cv2.LINE_AA)
 
-        return encode_image_base64(overlay, quality=78), encode_image_base64(top, quality=78)
+        # Gửi về mỗi lượt giám sát qua ngrok -> WebP cho nhẹ (JPEG q78 khoảng 60 KB/lượt, WebP khoảng 20 KB)
+        return encode_image_webp_base64(overlay), encode_image_webp_base64(top)
 
     # ------------------------------------------------------------------ riêng tư
     def _blur_faces(self, image: np.ndarray) -> np.ndarray:

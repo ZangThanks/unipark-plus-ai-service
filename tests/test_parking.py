@@ -80,7 +80,7 @@ def test_background_analysis_measures_known_angles():
     assert by_cell[0].metrics.d_theta < 3
     assert by_cell[2].metrics.d_theta == pytest.approx(28, abs=3)
     assert by_cell[2].metrics.signed_dev > 0
-    assert result.overlay_image.startswith("data:image/jpeg;base64,")
+    assert result.overlay_image.startswith("data:image/webp;base64,")
 
 
 def test_vehicle_across_two_cells_reports_neighbor_overlap():

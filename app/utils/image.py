@@ -60,3 +60,16 @@ def encode_image_base64(image: np.ndarray, quality: int = 85) -> str:
         raise ValueError("Không encode được ảnh sang JPEG")
     b64 = base64.b64encode(buffer.tobytes()).decode("ascii")
     return f"data:image/jpeg;base64,{b64}"
+
+
+def encode_image_webp_base64(image: np.ndarray, quality: int = 60) -> str:
+    """Như encode_image_base64 nhưng WebP: ảnh minh hoạ nhỏ hơn JPEG khoảng 2,5 lần ở cùng độ rõ.
+
+    Dùng cho kết quả gửi về qua đường mạng chậm (AI chạy sau ngrok). Trình duyệt và React Native
+    đều hiển thị được data URI image/webp.
+    """
+    ok, buffer = cv2.imencode(".webp", image, [cv2.IMWRITE_WEBP_QUALITY, quality])
+    if not ok:
+        raise ValueError("Không encode được ảnh sang WebP")
+    b64 = base64.b64encode(buffer.tobytes()).decode("ascii")
+    return f"data:image/webp;base64,{b64}"
