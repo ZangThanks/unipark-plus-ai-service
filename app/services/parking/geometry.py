@@ -145,7 +145,7 @@ class DeviationMetrics:
     signed_dev: float  # có dấu, dương = xoay ngược chiều kim đồng hồ so với hướng ô
     lateral: float  # lệch ngang / nửa bề rộng ô
     outside: float  # tỉ lệ vết nằm ngoài ô của mình
-    neighbor: float  # tỉ lệ ô kề bị chiếm (lớn nhất 2 bên)
+    neighbor: float  # tỉ lệ VẾT XE nằm trong ô kề (lớn nhất 2 bên), 0..0.5 vì ô được gán là ô giao nhiều nhất
     aisle: float  # tỉ lệ vết nằm ngoài mọi ô (lối đi, khe giữa 2 hàng)
     no_parking: bool  # đậu vào ô bị đánh dấu cấm
 
@@ -203,10 +203,14 @@ def deviation_metrics(
 
     fp_area = max(fp.area, 1e-6)
     outside = 1.0 - fp.intersection(cell.polygon).area / fp_area
+    # r_nb = max_j |F ∩ S_j| / |F|: chuẩn hoá theo diện tích VẾT XE, không theo diện tích ô kề.
+    # Bản cũ chia cho |S_j| nên r_nb ≤ |F|/(2|S_j|) - với xe 190×70 cm trong ô thông thường gần như không
+    # bao giờ đạt ngưỡng 0.4 "chiếm 2 ô". Chuẩn hoá theo |F| thì r_nb ∈ [0, 0.5] với mọi kích thước ô
+    # (0.5 = xe nằm đúng giữa 2 ô), ngưỡng mặc định twoSlotRatio = 0.35 ở backend.
     neighbor = 0.0
     for other in cells:
         if other.row == cell.row and abs(other.col - cell.col) == 1:
-            neighbor = max(neighbor, fp.intersection(other.polygon).area / max(other.polygon.area, 1e-6))
+            neighbor = max(neighbor, fp.intersection(other.polygon).area / fp_area)
     aisle = fp.difference(all_cells_union).area / fp_area
 
     return DeviationMetrics(

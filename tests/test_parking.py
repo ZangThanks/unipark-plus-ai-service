@@ -95,7 +95,32 @@ def test_vehicle_across_two_cells_reports_neighbor_overlap():
     metrics = result.vehicles[0].metrics
     assert metrics.lateral > 0.8
     assert metrics.outside == pytest.approx(0.5, abs=0.1)
-    assert metrics.neighbor > 0.2
+    # r_nb chuẩn hoá theo vết xe: xe nằm giữa 2 ô → khoảng 0.5, vượt ngưỡng chiếm 2 ô 0.35
+    assert metrics.neighbor == pytest.approx(0.5, abs=0.1)
+    assert metrics.neighbor >= 0.35
+
+
+@pytest.mark.parametrize(
+    ("center_x", "expect_two_slots"),
+    [
+        (112.5, False),  # đúng giữa ô 1 (75..150): không lấn
+        (130.0, False),  # lệch 17.5 cm: lấn ô kề ~10 cm / 55 cm ≈ 0.18 vết xe
+        (145.0, True),  # gần như nằm giữa 2 ô: ~0.45 vết xe trong ô kề
+    ],
+)
+def test_two_slot_condition_is_reachable_for_realistic_sizes(center_x, expect_two_slots):
+    """R2-11: điều kiện chiếm 2 ô phải đạt được với kích thước thật (xe 150×55 cm, ô 75×200 cm)."""
+    cells = make_grid_cells(LENGTH, DEPTH, rows=1, cols=4)
+    vehicles = [SynthVehicle(center_cm=(center_x, 100), heading_deg=90, length_cm=150, width_cm=55)]
+    image, reference, quad = render_scene(LENGTH, DEPTH, vehicles)
+    cfg = _zone(quad, cells, vehicle_length_cm=150, vehicle_width_cm=55)
+
+    result = ParkingAnalyzer(seg_model_path="__missing__.pt").analyze(encode_jpeg(image), cfg, encode_jpeg(reference))
+
+    assert len(result.vehicles) == 1
+    metrics = result.vehicles[0].metrics
+    assert 0.0 <= metrics.neighbor <= 0.55
+    assert (metrics.neighbor >= 0.35) is expect_two_slots
 
 
 def test_background_without_reference_reports_reason():
