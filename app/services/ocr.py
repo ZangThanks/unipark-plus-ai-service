@@ -1,5 +1,42 @@
+import re
+
+import cv2
 import numpy as np
 from paddleocr import PaddleOCR
+
+from app.utils.plate_format import normalize_plate_text
+
+_TOP = re.compile(r"[0-9]{2}-?[A-Z][A-Z0-9]?")
+_BOTTOM = re.compile(r"(?:[0-9]{4}|[0-9]{3}\.?[0-9]{2})")
+
+
+def _missing_row(image, result, text: str) -> tuple[np.ndarray, bool] | None:
+    """Use only an isolated row whose content and position agree."""
+    h, w = image.shape[:2]
+    if w > 2.2 * h or len(result["rec_boxes"]) != 1:
+        return None
+    x1, y1, x2, y2 = _extract_box_coords(result["rec_boxes"][0])
+    if x2 - x1 < w * 0.35 or y2 <= y1:
+        return None
+    center = (y1 + y2) / 2
+    is_top = bool(_TOP.fullmatch(text))
+    if is_top:
+        if center > 0.42 * h:
+            return None
+    elif not _BOTTOM.fullmatch(text) or center < 0.58 * h:
+        return None
+
+    # Estimate skew from the recognized row, then take the opposite half.
+    polygons = result.get("rec_polys")
+    if polygons is not None and len(polygons) == 1:
+        polygon = np.asarray(polygons[0], dtype=float)
+        if polygon.shape == (4, 2):
+            dx, dy = polygon[1] - polygon[0]
+            angle = np.degrees(np.arctan2(dy, dx))
+            if 2 <= abs(angle) <= 20:
+                rotation = cv2.getRotationMatrix2D((w / 2, h / 2), float(angle), 1)
+                image = cv2.warpAffine(image, rotation, (w, h), borderMode=cv2.BORDER_REPLICATE)
+    return (image[h // 2:] if is_top else image[:h // 2]), is_top
 
 
 def _extract_box_coords(box) -> tuple[float, float, float, float]:
@@ -104,5 +141,23 @@ class PlateOCR:
         scores = res["rec_scores"]
         boxes = res["rec_boxes"]
 
-        return _sort_and_merge_boxes(texts, boxes, scores)
+        raw, confidence = _sort_and_merge_boxes(texts, boxes, scores)
+        text = normalize_plate_text(raw)
+        missing = _missing_row(plate_image, res, text)
+        if missing is None:
+            return raw, confidence
+
+        row, is_top = missing
+        extra = self._ocr.predict(row)
+        if not extra:
+            return raw, confidence
+        other = extra[0]
+        other_raw, other_confidence = _sort_and_merge_boxes(
+            other["rec_texts"], other["rec_boxes"], other["rec_scores"]
+        )
+        other_text = normalize_plate_text(other_raw)
+        if not (_BOTTOM if is_top else _TOP).fullmatch(other_text):
+            return raw, confidence
+        combined = text + other_text if is_top else other_text + text
+        return combined, min(confidence, other_confidence)
 
