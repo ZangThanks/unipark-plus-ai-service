@@ -45,6 +45,24 @@ def test_recognize_success(app, client):
     assert body["success"] is True
     assert body["plate_text"] == "51H-123.45"
     assert body["detection"]["bbox"] == [10, 20, 100, 60]
+    assert body["validation"] == {"format_valid": True, "requires_retry": False, "reason": None}
+
+
+def test_incomplete_plate_does_not_leak_as_usable_text(app, client):
+    result = RecognitionResult(
+        success=False, plate_text="036.58", ocr_confidence=0.999944,
+        detection=Detection(bbox=(10, 20, 100, 60), confidence=0.90),
+        processing_time_ms=100, reason="INCOMPLETE_PLATE",
+    )
+    app.dependency_overrides[get_recognition_service] = lambda: FakeRecognitionService(result)
+    body = client.post("/api/v1/plate/recognize", files=_upload_file()).json()
+    assert body["success"] is False
+    assert body["plate_text"] is None
+    assert body["confidence"] == 0.999944
+    assert body["detection"]["confidence"] == 0.90
+    assert body["validation"] == {
+        "format_valid": False, "requires_retry": True, "reason": "INCOMPLETE_PLATE",
+    }
 
 
 def test_recognize_success_includes_annotated_image(app, client):

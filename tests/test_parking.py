@@ -194,5 +194,6 @@ def test_plate_endpoint_crops_vehicle_before_ocr(app, client):
 
     assert response.status_code == 200
     assert response.json()["plate_text"] == "59B1-23456"
+    assert response.json()["validation"]["requires_retry"] is False
     height, width = seen["shape"][:2]
     assert height == 360 and width == 240

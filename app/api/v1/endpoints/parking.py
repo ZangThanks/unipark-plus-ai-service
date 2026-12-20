@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import TypeAdapter, ValidationError
 
 from app.api.v1.deps import get_parking_analyzer, get_recognition_service
-from app.schemas.plate import DetectionInfo, PlateRecognitionResponse
+from app.schemas.plate import PlateRecognitionResponse
 from app.schemas.parking import (
     CalibrateConfig,
     CalibrateResponse,
@@ -95,12 +95,4 @@ def recognize_vehicle_plate(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except DetectorUnavailableError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return PlateRecognitionResponse(
-        success=result.success,
-        plate_text=result.plate_text,
-        confidence=result.ocr_confidence,
-        detection=DetectionInfo(bbox=result.detection.bbox, confidence=result.detection.confidence) if result.detection else None,
-        processing_time_ms=result.processing_time_ms,
-        message=result.message,
-        annotated_image=result.annotated_image,
-    )
+    return PlateRecognitionResponse.from_result(result)

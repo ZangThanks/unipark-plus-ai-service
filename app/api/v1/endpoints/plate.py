@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from app.api.v1.deps import get_recognition_service
-from app.schemas.plate import DetectionInfo, PlateRecognitionResponse
+from app.schemas.plate import PlateRecognitionResponse
 from app.services.detector import DetectorUnavailableError
 from app.services.recognition_service import PlateRecognitionService
 
@@ -22,18 +22,4 @@ async def recognize_plate(
     except DetectorUnavailableError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    detection_info = (
-        DetectionInfo(bbox=result.detection.bbox, confidence=result.detection.confidence)
-        if result.detection
-        else None
-    )
-
-    return PlateRecognitionResponse(
-        success=result.success,
-        plate_text=result.plate_text,
-        confidence=result.ocr_confidence,
-        detection=detection_info,
-        processing_time_ms=result.processing_time_ms,
-        message=result.message,
-        annotated_image=result.annotated_image,
-    )
+    return PlateRecognitionResponse.from_result(result)
