@@ -1,6 +1,20 @@
 import re
 
 _ALLOWED_CHARS_PATTERN = re.compile(r"[^A-Z0-9\-.]")
+_PLATE = re.compile(r"[0-9]{2}[A-Z][A-Z0-9]?(?:[0-9]{4}|[0-9]{3}\.?[0-9]{2})")
+
+
+def plate_error(text: str) -> str | None:
+    """Validate normalized OCR without inventing missing characters."""
+    compact = text.replace("-", "")
+    if not compact.strip("."):
+        return "NO_TEXT"
+    if len(compact.replace(".", "")) < 7:
+        return "INCOMPLETE_PLATE"
+    # A visible decimal point requires three digits before it and two after it.
+    if not _PLATE.fullmatch(compact):
+        return "INVALID_FORMAT"
+    return None
 
 
 def normalize_plate_text(raw_text: str) -> str:

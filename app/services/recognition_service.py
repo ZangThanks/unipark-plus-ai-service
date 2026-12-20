@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from app.services.detector import Detection, PlateDetector
 from app.services.ocr import PlateOCR
 from app.utils.image import crop_with_padding, decode_image, draw_bbox, encode_image_base64, upscale_if_small
-from app.utils.plate_format import normalize_plate_text
+from app.utils.plate_format import normalize_plate_text, plate_error
 
 
 @dataclass
@@ -16,6 +16,7 @@ class RecognitionResult:
     processing_time_ms: int
     message: str | None = None
     annotated_image: str | None = None
+    reason: str | None = None
 
 
 class PlateRecognitionService:
@@ -42,6 +43,7 @@ class PlateRecognitionService:
                 detection=None,
                 processing_time_ms=self._elapsed_ms(started_at),
                 message="Không phát hiện được biển số",
+                reason="NO_DETECTION",
             )
 
         annotated_image = encode_image_base64(draw_bbox(image, detection.bbox))
@@ -52,14 +54,16 @@ class PlateRecognitionService:
         raw_text, ocr_confidence = self._ocr.recognize(cropped)
         plate_text = normalize_plate_text(raw_text)
 
-        if not plate_text:
+        error = plate_error(plate_text)
+        if error:
             return RecognitionResult(
                 success=False,
                 plate_text=None,
                 ocr_confidence=ocr_confidence,
                 detection=detection,
                 processing_time_ms=self._elapsed_ms(started_at),
-                message="Phát hiện được vùng biển số nhưng không đọc được ký tự",
+                reason=error,
+                message="Không đọc đủ biển số hoặc sai định dạng, vui lòng chụp lại",
                 annotated_image=annotated_image,
             )
 
