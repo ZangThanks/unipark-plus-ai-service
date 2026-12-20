@@ -29,6 +29,24 @@ def crop_with_padding(image: np.ndarray, bbox: tuple[int, int, int, int], paddin
     return image[y1:y2, x1:x2]
 
 
+def prepare_plate_crop(image: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray | None:
+    """Ignore unusable boxes before growing them. Bound OCR work on close-up captures."""
+    height, width = image.shape[:2]
+    x1, y1, x2, y2 = bbox
+    x1, y1 = max(0, x1), max(0, y1)
+    x2, y2 = min(width, x2), min(height, y2)
+    w, h = x2 - x1, y2 - y1
+    if w < 20 or h < 10 or not 0.5 <= w / h <= 7:
+        return None
+
+    crop = crop_with_padding(image, (x1, y1, x2, y2), padding_ratio=0.08 if h < 64 else 0.05)
+    scale = min(160 / crop.shape[0], 640 / crop.shape[1])
+    if scale == 1:
+        return crop
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+    return cv2.resize(crop, None, fx=scale, fy=scale, interpolation=interpolation)
+
+
 def upscale_if_small(image: np.ndarray, min_height: int = 64) -> np.ndarray:
     """Upscale a cropped plate image if it's too small for reliable OCR."""
     height, width = image.shape[:2]

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from app.services.detector import Detection, PlateDetector
 from app.services.ocr import PlateOCR
-from app.utils.image import crop_with_padding, decode_image, draw_bbox, encode_image_base64, upscale_if_small
+from app.utils.image import decode_image, draw_bbox, encode_image_base64, prepare_plate_crop
 from app.utils.plate_format import normalize_plate_text, plate_error
 
 
@@ -48,8 +48,18 @@ class PlateRecognitionService:
 
         annotated_image = encode_image_base64(draw_bbox(image, detection.bbox))
 
-        cropped = crop_with_padding(image, detection.bbox)
-        cropped = upscale_if_small(cropped)
+        cropped = prepare_plate_crop(image, detection.bbox)
+        if cropped is None:
+            return RecognitionResult(
+                success=False,
+                plate_text=None,
+                ocr_confidence=None,
+                detection=detection,
+                processing_time_ms=self._elapsed_ms(started_at),
+                reason="INVALID_CROP",
+                message="Vùng biển số quá nhỏ hoặc không hợp lệ",
+                annotated_image=annotated_image,
+            )
 
         raw_text, ocr_confidence = self._ocr.recognize(cropped)
         plate_text = normalize_plate_text(raw_text)
